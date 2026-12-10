@@ -1,0 +1,33 @@
+name: Windows calculator
+on:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows-calculator.yml'
+  pull_request:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows-calculator.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  calculator:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Generate both executables and verify the tracked binary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./windows/Build-Calculator.ps1 -Smoke -Path "$env:RUNNER_TEMP/smoke.exe"
+          ./windows/Build-Calculator.ps1 -Path "$env:RUNNER_TEMP/rebuilt.exe"
+          $tracked = (Get-FileHash -LiteralPath './windows/電卓.exe').Hash
+          $rebuilt = (Get-FileHash -LiteralPath "$env:RUNNER_TEMP/rebuilt.exe").Hash
+          if ($tracked -ne $rebuilt) { throw "Binary mismatch. Tracked $tracked, rebuilt $rebuilt" }
+      - name: Test startup, button clicks, display and shutdown
+        shell: pwsh
+        run: python ./windows/tests/calculator.py "$env:RUNNER_TEMP/smoke.exe" "$env:RUNNER_TEMP/rebuilt.exe"

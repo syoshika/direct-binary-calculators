@@ -1,0 +1,56 @@
+name: Mac版電卓の検証
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mac/**'
+      - '.github/workflows/mac-calculator.yml'
+  pull_request:
+    paths:
+      - 'mac/**'
+      - '.github/workflows/mac-calculator.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Apple Siliconでの動作確認
+    runs-on: macos-15
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: mac
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: 登録済みアプリの署名と計算を確認
+        run: |
+          test "$(uname -m)" = arm64
+          codesign --verify --strict --verbose=2 ./電卓.app
+          result=$(CALC_MODEL_KEYS='7/2=' ./電卓.app/Contents/MacOS/Calculator)
+          echo "7 ÷ 2 = $result"
+          test "$result" = 3.5
+
+      - name: 空のディレクトリで再生成して署名と計算を確認
+        run: |
+          rebuild_dir=$(mktemp -d)
+          cp build.py "$rebuild_dir/"
+          cd "$rebuild_dir"
+          python3 build.py
+          codesign --verify --strict --verbose=2 ./電卓.app
+          result=$(CALC_MODEL_KEYS='7/2=' ./電卓.app/Contents/MacOS/Calculator)
+          echo "7 ÷ 2 = $result"
+          test "$result" = 3.5
+
+      - name: 最小の実行ファイルの終了コードを確認
+        run: |
+          python3 build.py --probe
+          probe_status=0
+          ./add || probe_status=$?
+          echo "終了コード $probe_status"
+          test "$probe_status" -eq 5
